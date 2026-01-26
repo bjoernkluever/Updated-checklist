@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Country Outreach & Proposal Tracker (EUR)</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 24px; }
+  h1 { margin-bottom: 8px; }
+  .note { color: #444; margin-bottom: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 8px; }
+  th { background: #eee; text-align: center; }
+  td.center { text-align: center; }
+  td.right { text-align: right; }
+  .controls { margin: 16px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type="text"], input[type="number"], input[type="date"] { padding: 6px; }
+  .btn { padding: 6px 10px; cursor: pointer; border: 1px solid #888; background: #f7f7f7; }
+</style>
+</head>
+<body>
+<h1>Country Outreach & Proposal Tracker (EUR)</h1>
+<p class="note">Pre-populated from your document. Use the checkboxes and fields to track progress. Your entries are saved automatically in your browser (local storage).</p>
+
+<div class="controls">
+  <input id="countryInput" type="text" placeholder="Add country name" />
+  <button class="btn" onclick="addCountry()">Add country</button>
+  <button class="btn" onclick="exportJSON()">Export data (JSON)</button>
+  <button class="btn" onclick="clearAll()" title="Clears the table and local storage (cannot be undone)">Clear all</button>
+</div>
+
+<table id="trackerTable">
+  <thead>
+    <tr>
+      <th style="width:28%">Country</th>
+      <th style="width:12%">Reached out</th>
+      <th style="width:12%">Answered</th>
+      <th style="width:18%">Coordination call scheduled</th>
+      <th style="width:18%">Coordination call date</th>
+      <th style="width:12%">Potential proposal volume (EUR)</th>
+    </tr>
+  </thead>
+  <tbody>
+  </tbody>
+</table>
+
+<script>
+const STORAGE_KEY = 'outreach_tracker_data_eur_v1';
+const DEFAULT_ROWS = ['Guatemala', 'Honduras', 'El Salvador', 'Ukraine', 'Haiti', 'Nigeria', 'Ethiopia', 'South Sudan', 'Mozambique', 'Myanmar', 'Sudan', 'Bangladesh', 'Syria', 'Uganda', 'Chad', 'Lebanon'];
+
+function loadData() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function saveData(rows) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+}
+
+function ensureInitialized() {
+  let rows = loadData();
+  if (!rows) {
+    rows = DEFAULT_ROWS.map(c => ({ country: c, reachedOut: false, answered: false, callScheduled: false, callDate: '', volume: '' }));
+    saveData(rows);
+  }
+}
+
+function render() {
+  ensureInitialized();
+  const tbody = document.querySelector('#trackerTable tbody');
+  tbody.innerHTML = '';
+  const rows = loadData() || [];
+  rows.forEach((row, idx) => tbody.appendChild(makeRow(row, idx)));
+}
+
+function makeRow(row, idx) {
+  const tr = document.createElement('tr');
+
+  function tdInput(type, value, cls, onChange) {
+    const td = document.createElement('td');
+    if (cls) td.className = cls;
+    const input = document.createElement('input');
+    input.type = type;
+    if (type === 'checkbox') input.checked = !!value; else input.value = value || '';
+    input.addEventListener('change', onChange);
+    td.appendChild(input);
+    return td;
+  }
+
+  // Country (editable text)
+  const tdCountry = document.createElement('td');
+  const countryInput = document.createElement('input');
+  countryInput.type = 'text';
+  countryInput.value = row.country || '';
+  countryInput.style.width = '98%';
+  countryInput.addEventListener('change', () => {
+    const rows = loadData();
+    rows[idx].country = countryInput.value.trim();
+    saveData(rows);
+  });
+  tdCountry.appendChild(countryInput);
+  tr.appendChild(tdCountry);
+
+  // Reached out
+  tr.appendChild(tdInput('checkbox', row.reachedOut, 'center', () => {
+    const rows = loadData();
+    rows[idx].reachedOut = !rows[idx].reachedOut;
+    saveData(rows);
+  }));
+
+  // Answered
+  tr.appendChild(tdInput('checkbox', row.answered, 'center', () => {
+    const rows = loadData();
+    rows[idx].answered = !rows[idx].answered;
+    saveData(rows);
+  }));
+
+  // Call scheduled
+  tr.appendChild(tdInput('checkbox', row.callScheduled, 'center', () => {
+    const rows = loadData();
+    rows[idx].callScheduled = !rows[idx].callScheduled;
+    saveData(rows);
+  }));
+
+  // Call date
+  tr.appendChild(tdInput('date', row.callDate || '', 'center', (e) => {
+    const rows = loadData();
+    rows[idx].callDate = e.target.value;
+    saveData(rows);
+  }));
+
+  // Potential proposal volume
+  const tdVol = document.createElement('td');
+  tdVol.className = 'right';
+  const vol = document.createElement('input');
+  vol.type = 'number';
+  vol.step = '0.01';
+  vol.placeholder = '€';
+  vol.value = row.volume || '';
+  vol.addEventListener('change', (e) => {
+    const rows = loadData();
+    const v = e.target.value;
+    rows[idx].volume = v === '' ? '' : Number(v);
+    saveData(rows);
+  });
+  tdVol.appendChild(vol);
+  tr.appendChild(tdVol);
+
+  return tr;
+}
+
+function addCountry() {
+  const input = document.getElementById('countryInput');
+  const name = input.value.trim();
+  if (!name) return;
+  const rows = loadData() || [];
+  rows.push({ country: name, reachedOut: false, answered: false, callScheduled: false, callDate: '', volume: '' });
+  saveData(rows);
+  input.value = '';
+  render();
+}
+
+function exportJSON() {
+  const data = JSON.stringify(loadData() || [], null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'outreach_tracker_data_eur.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function clearAll() {
+  if (!confirm('This will clear the table and remove all saved data. Continue?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
